@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { MessageCircle, X, Send, Bot, User, Loader2, AlertCircle } from "lucide-react";
 import { toast } from "sonner";
 
@@ -20,6 +21,18 @@ const Chatbot = () => {
     {
       id: "1",
       text: "Hello! I'm your SafeTravel AI assistant. How can I help you today?",
+      sender: "bot",
+      timestamp: new Date()
+    },
+    {
+      id: "2",
+      text: "I can help you with emergency assistance, safety tips, nearby attractions, local guides, and weather information. What would you like to know?",
+      sender: "bot",
+      timestamp: new Date()
+    },
+    {
+      id: "3",
+      text: "You can also ask me about:\n• Emergency contacts\n• Safe routes to destinations\n• Tourist attractions nearby\n• Local customs and culture\n• Weather conditions\n• Transportation options",
       sender: "bot",
       timestamp: new Date()
     }
@@ -205,7 +218,7 @@ const Chatbot = () => {
             transition={{ duration: 0.3 }}
             className="fixed bottom-6 right-6 w-[420px] h-[560px] z-50"
           >
-            <Card className="glass-card border-0 shadow-2xl h-full flex flex-col">
+            <Card className="glass-card border-0 shadow-2xl h-full flex flex-col overflow-hidden">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-3">
                 <CardTitle className="text-lg flex items-center space-x-2">
                   <Bot className="h-5 w-5 text-primary" />
@@ -221,9 +234,12 @@ const Chatbot = () => {
                 </Button>
               </CardHeader>
               
-              <CardContent className="flex-1 flex flex-col p-4 space-y-4">
+              <CardContent className="flex-1 flex flex-col p-4 space-y-4 min-h-0">
                 {/* Messages Area */}
-                <div ref={scrollContainerRef} className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-thin scrollbar-thumb-gray-300 scrollbar-track-gray-100">
+                <div 
+                  ref={scrollContainerRef} 
+                  className="flex-1 overflow-y-auto space-y-3 pr-2 scrollbar-visible min-h-[300px]"
+                >
                   {messages.map((message) => (
                     <motion.div
                       key={message.id}

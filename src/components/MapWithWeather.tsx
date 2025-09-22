@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from 'react';
+import { useState, useCallback, useEffect, useMemo } from 'react';
 import { SimpleMap } from './SimpleMap';
 import { MapPin, Thermometer, Droplets, Wind } from 'lucide-react';
 
@@ -42,14 +42,13 @@ const MapWithWeather: React.FC<MapWithWeatherProps> = ({ center, zoom, markers }
   const [weather, setWeather] = useState<WeatherData | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const apiKeyRaw = import.meta.env.VITE_WEATHER_API_KEY as string | undefined;
+  const apiKey = useMemo(() => (apiKeyRaw || '').replace(/^\"|\"$/g, '').trim(), [apiKeyRaw]);
+  const apiAvailable = useMemo(() => !!apiKey && apiKey !== 'your_openweather_api_key_here', [apiKey]);
 
   const fetchWeatherData = useCallback(async (lat: number, lng: number) => {
-    const apiKeyRaw = import.meta.env.VITE_WEATHER_API_KEY as string | undefined;
-    const apiKey = (apiKeyRaw || '').replace(/^\"|\"$/g, '').trim();
-    
-    if (!apiKey || apiKey === 'your_openweather_api_key_here') {
-      console.warn('[Weather] Missing OpenWeather API key (VITE_WEATHER_API_KEY)');
-      setError('Weather data not available. Please check your API key in .env file.');
+    if (!apiAvailable) {
+      setError('Weather data unavailable (API key not configured).');
       return;
     }
 
@@ -68,12 +67,12 @@ const MapWithWeather: React.FC<MapWithWeatherProps> = ({ center, zoom, markers }
       const data = await response.json();
       setWeather(data);
     } catch (err) {
-      console.error('[Weather] Error fetching weather:', err);
+      // Silently handle fetch errors in UI without spamming console
       setError('Failed to fetch weather data. Please try again.');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [apiAvailable, apiKey]);
 
   const handleMapClick = useCallback(async (position: Position) => {
     await fetchWeatherData(position.lat, position.lng);
@@ -81,11 +80,12 @@ const MapWithWeather: React.FC<MapWithWeatherProps> = ({ center, zoom, markers }
 
   // Load initial weather data for the provided center or New Delhi
   useEffect(() => {
+    if (!apiAvailable) return;
     if (!weather && !loading && !error) {
       const initial = center || { lat: 28.6139, lng: 77.2090 };
       fetchWeatherData(initial.lat, initial.lng);
     }
-  }, [weather, loading, error, fetchWeatherData, center]);
+  }, [apiAvailable, weather, loading, error, fetchWeatherData, center]);
 
   return (
     <div className="flex flex-col md:flex-row h-full w-full gap-4">
@@ -101,8 +101,11 @@ const MapWithWeather: React.FC<MapWithWeatherProps> = ({ center, zoom, markers }
       
       <div className="w-full md:w-1/3 bg-white rounded-lg shadow p-4">
         <h2 className="text-xl font-semibold mb-4">Weather Information</h2>
-        
-        {loading ? (
+        {!apiAvailable ? (
+          <div className="text-amber-600 p-4 bg-amber-50 rounded">
+            Weather is disabled. Set VITE_WEATHER_API_KEY in your .env to enable live weather.
+          </div>
+        ) : loading ? (
           <div className="flex items-center justify-center h-32">
             <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
           </div>

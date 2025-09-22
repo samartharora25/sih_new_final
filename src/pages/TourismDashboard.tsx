@@ -8,7 +8,7 @@ import { motion } from "framer-motion";
 import { Calendar, Landmark, MapPin, Users, UserCheck, Star, Shield, BarChart3, LogOut, Map, Cloud } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { api, connectDashboardWS } from "@/lib/api";
-import MapWithWeather from "@/components/MapWithWeather";
+import TouristHeatMap from "@/components/TouristHeatMap";
 import {
     CartesianGrid,
     Line,
@@ -438,22 +438,26 @@ const TourismDashboard = () => {
             <div className="flex items-center justify-between">
               <CardTitle className="text-lg flex items-center">
                 <Map className="h-5 w-5 mr-2" />
-                Live Map & Weather
+                Live Tourist Heat Map
               </CardTitle>
               <div className="flex items-center text-sm text-gray-500 dark:text-gray-400">
-                <Cloud className="h-4 w-4 mr-1" />
-                <span>Click on the map to view weather details</span>
+                <Users className="h-4 w-4 mr-1" />
+                <span>Click on zones and markers to view details</span>
               </div>
             </div>
           </CardHeader>
           <CardContent>
-            <div className="h-96 rounded-lg overflow-hidden">
-              <MapWithWeather 
-                center={{ lat: 28.6139, lng: 77.2090 }} 
-                zoom={13}
-                markers={mapMarkers}
-              />
-            </div>
+            <TouristHeatMap 
+              selectedCity={city}
+              onZoneClick={(zone) => {
+                console.log('Zone clicked:', zone);
+                // Handle zone click - could show detailed analytics
+              }}
+              onTouristLocationClick={(location) => {
+                console.log('Tourist location clicked:', location);
+                // Handle tourist location click - could show tourist details
+              }}
+            />
           </CardContent>
         </Card>
           </TabsContent>

@@ -8,6 +8,7 @@ import os
 import shutil
 import numpy as np
 from .ai_models import SmartTouristSafetySystem, AutomatedEFIRGenerator, RealTimeTourismAnalytics, TouristSafetyScoreModel, GeoFencingSystem, TouristFlowPredictor, IncidentPredictor, MultilingualEmergencyProcessor, TouristVerificationSystem, CrowdAnalysisSystem, TouristAssistantChatbot
+from .enhanced_safety_model import EnhancedTouristSafetyScoreModel
 from .services.supabase_client import get_supabase
 from .services.blockchain import anchor_id_hash
 from .services.trip_blockchain import register_temporary_trip, check_trip_status, delete_expired_trip, cleanup_expired_trips
@@ -36,6 +37,10 @@ safety_system = SmartTouristSafetySystem()
 analytics = RealTimeTourismAnalytics()
 efirs = AutomatedEFIRGenerator()
 safety_score_model = TouristSafetyScoreModel()
+enhanced_safety_model = EnhancedTouristSafetyScoreModel(
+    "579b464db66ec23bdd00000103f3e5383cc74a3a52239069a8495b74",
+    "ERBNWFCSPDFBZPP97S7QFGCS9"
+)
 geo_fencing = GeoFencingSystem()
 flow_predictor = TouristFlowPredictor()
 incident_predictor = IncidentPredictor()
@@ -55,6 +60,10 @@ class EFIRPayload(BaseModel):
 
 class SafetyScoreRequest(BaseModel):
   tourist_data: Dict[str, Any]
+
+class EnhancedSafetyScoreRequest(BaseModel):
+  tourist_data: Dict[str, Any]
+  location_data: Dict[str, Any] | None = None
 
 class TrainingDataRequest(BaseModel):
   training_data: List[Dict[str, Any]]
@@ -124,10 +133,59 @@ async def get_safety_score(request: SafetyScoreRequest):
   score = safety_score_model.predict_safety_score(request.tourist_data)
   return {"status": "ok", "safety_score": score}
 
+@app.post("/api/safety/enhanced-score")
+async def get_enhanced_safety_score(request: EnhancedSafetyScoreRequest):
+  """Get enhanced safety score with NCRB crime data integration"""
+  result = enhanced_safety_model.predict_safety_score(
+    request.tourist_data, 
+    request.location_data
+  )
+  return {"status": "ok", "result": result}
+
 @app.post("/api/safety/train")
 async def train_safety_model(request: TrainingDataRequest):
   safety_score_model.train_model(request.training_data)
   return {"status": "ok", "message": "Model trained successfully"}
+
+@app.post("/api/safety/train-enhanced")
+async def train_enhanced_safety_model(request: TrainingDataRequest):
+  """Train the enhanced safety model with NCRB data"""
+  try:
+    metrics = enhanced_safety_model.train_model(request.training_data)
+    return {"status": "ok", "message": "Enhanced model trained successfully", "metrics": metrics}
+  except Exception as e:
+    return {"status": "error", "message": f"Training failed: {str(e)}"}
+
+@app.post("/api/safety/generate-training-data")
+async def generate_training_data(num_samples: int = 1000):
+  """Generate synthetic training data for the enhanced model"""
+  training_data = enhanced_safety_model.generate_training_data(num_samples)
+  return {"status": "ok", "training_data": training_data, "count": len(training_data)}
+
+@app.get("/api/ncrb/crime-data")
+async def get_ncrb_crime_data(latitude: float, longitude: float, radius_km: int = 10):
+  """Get NCRB crime data for a specific location"""
+  try:
+    crime_data = enhanced_safety_model.ncrb_service.get_crime_data_by_location(
+      latitude, longitude, radius_km
+    )
+    return {"status": "ok", "crime_data": crime_data}
+  except Exception as e:
+    return {"status": "error", "message": f"Failed to fetch crime data: {str(e)}"}
+
+@app.get("/api/weather/data")
+async def get_weather_data(latitude: float, longitude: float):
+  """Get weather data for a specific location"""
+  try:
+    if not enhanced_safety_model.weather_service:
+      return {"status": "error", "message": "Weather service not configured"}
+    
+    weather_data = enhanced_safety_model.weather_service.get_weather_data(
+      latitude, longitude
+    )
+    return {"status": "ok", "weather_data": weather_data}
+  except Exception as e:
+    return {"status": "error", "message": f"Failed to fetch weather data: {str(e)}"}
 
 @app.post("/api/geo/risk-zone")
 async def add_risk_zone(request: RiskZoneRequest):

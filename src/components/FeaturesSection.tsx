@@ -34,8 +34,9 @@ const FeaturesSection = () => {
     const src = 'https://unpkg.com/@lottiefiles/dotlottie-wc@0.8.1/dist/dotlottie-wc.js';
     const defined = (window as any)?.customElements?.get?.('dotlottie-wc');
     if (!defined) {
-      const existingScript = document.querySelector(`script[src="${src}"]`);
-      if (!existingScript) {
+      // Check for any existing dotlottie-wc script regardless of version
+      const existingAny = document.querySelector('script[src*="dotlottie-wc"]');
+      if (!existingAny) {
         const script = document.createElement('script');
         script.src = src;
         script.type = 'module';

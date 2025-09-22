@@ -22,8 +22,9 @@ import {
     User
 } from "lucide-react";
 import { QRCodeCanvas } from "qrcode.react";
-import { useRef, useState } from "react";
+import { useRef, useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
+import { supabase } from '@/lib/supabaseClient';
 import { SITE_NAME } from "@/lib/brand";
 import brandLogo from "@/components/logo2.jpg";
 
@@ -33,23 +34,114 @@ const ProfilePage = () => {
   const [showFeedback, setShowFeedback] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [rating, setRating] = useState(0);
+  const [loading, setLoading] = useState(true);
   const navigate = useNavigate();
   const { toast } = useToast();
 
+  // Supabase client is provided as a singleton; may be null if not configured
+
   const [profileData, setProfileData] = useState({
-    name: "Ananya Sharma",
-    email: "ananya.sharma@email.com",
-    phone: "+91 98765 43210",
-    nationality: "Indian",
-    documentType: "Aadhar",
-    documentNumber: "2345 6789 1234",
-    safetyId: "ST-A7B2C9D1",
-    joinDate: "March 2024",
-    tripsCompleted: 5,
-    safetyScore: 92,
-    emergencyContact: "+91 98765 43211",
-    address: "Mumbai, Maharashtra, India"
+    name: "",
+    email: "",
+    phone: "",
+    nationality: "",
+    documentType: "",
+    documentNumber: "",
+    safetyId: "",
+    joinDate: "",
+    tripsCompleted: 0,
+    safetyScore: 0,
+    emergencyContact: "",
+    address: "",
+    dateOfBirth: "",
+    healthConditions: ""
   });
+
+  // Fetch user data from Supabase
+  useEffect(() => {
+    if (!supabase) {
+      // Inform user once; avoid throwing
+      toast({
+        title: "Configuration Required",
+        description: "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to enable profile features.",
+        variant: "destructive"
+      });
+      // Avoid infinite loading state; show page with empty placeholders
+      setLoading(false);
+      return;
+    }
+    const fetchUserData = async () => {
+      try {
+        setLoading(true);
+        
+        // Get current user
+        const { data: { user }, error: authError } = await supabase.auth.getUser();
+        
+        if (authError || !user) {
+          console.error('Error getting user:', authError);
+          toast({
+            title: "Error",
+            description: "Please log in to view your profile.",
+            variant: "destructive"
+          });
+          navigate('/login');
+          return;
+        }
+
+        // Fetch user profile from users table
+        const { data: userProfile, error: profileError } = await supabase
+          .from('users')
+          .select('*')
+          .eq('id', user.id)
+          .single();
+
+        if (profileError && profileError.code !== 'PGRST116') {
+          console.error('Error fetching profile:', profileError);
+        }
+
+        // Fetch tourist profile
+        const { data: touristProfile, error: touristError } = await supabase
+          .from('tourist_profiles')
+          .select('*')
+          .eq('user_id', user.id)
+          .single();
+
+        if (touristError && touristError.code !== 'PGRST116') {
+          console.error('Error fetching tourist profile:', touristError);
+        }
+
+        // Update profile data with fetched information
+        setProfileData({
+          name: userProfile?.full_name || user.user_metadata?.full_name || user.email?.split('@')[0] || 'User',
+          email: user.email || '',
+          phone: userProfile?.phone || '',
+          nationality: userProfile?.nationality || '',
+          documentType: userProfile?.document_type || '',
+          documentNumber: userProfile?.document_number || '',
+          safetyId: `ST-${user.id.substring(0, 8).toUpperCase()}`,
+          joinDate: userProfile?.created_at ? new Date(userProfile.created_at).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }) : 'Recently',
+          tripsCompleted: 0, // This would come from trips table
+          safetyScore: 85, // This would be calculated
+          emergencyContact: userProfile?.emergency_contact || '',
+          address: userProfile?.address || '',
+          dateOfBirth: userProfile?.date_of_birth || '',
+          healthConditions: userProfile?.health_conditions || ''
+        });
+
+      } catch (error) {
+        console.error('Error fetching user data:', error);
+        toast({
+          title: "Error",
+          description: "Failed to load profile data.",
+          variant: "destructive"
+        });
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchUserData();
+  }, [supabase, navigate, toast]);
 
   const recentComplaints = [
     {
@@ -68,12 +160,71 @@ const ProfilePage = () => {
     }
   ];
 
-  const handleSave = () => {
-    setIsEditing(false);
-    toast({
-      title: "Profile Updated! ",
-      description: "Your information has been saved successfully.",
-    });
+  const handleSave = async () => {
+    try {
+      if (!supabase) {
+        toast({
+          title: "Configuration Required",
+          description: "Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY to save your profile.",
+          variant: "destructive"
+        });
+        return;
+      }
+      setLoading(true);
+      
+      // Get current user
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      
+      if (authError || !user) {
+        toast({
+          title: "Error",
+          description: "Please log in to save your profile.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      // Update user profile in users table
+      const { error: updateError } = await supabase
+        .from('users')
+        .upsert({
+          id: user.id,
+          email: profileData.email,
+          full_name: profileData.name,
+          phone: profileData.phone,
+          nationality: profileData.nationality,
+          emergency_contact: profileData.emergencyContact,
+          date_of_birth: profileData.dateOfBirth,
+          health_conditions: profileData.healthConditions,
+          updated_at: new Date().toISOString()
+        });
+
+      if (updateError) {
+        console.error('Error updating profile:', updateError);
+        toast({
+          title: "Error",
+          description: "Failed to save profile data.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      setIsEditing(false);
+      toast({
+        title: "Profile Updated!",
+        description: "Your information has been saved successfully.",
+      });
+
+    } catch (error) {
+      console.error('Error saving profile:', error);
+      toast({
+        title: "Error",
+        description: "Failed to save profile data.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleDownloadQr = () => {
@@ -129,6 +280,17 @@ const ProfilePage = () => {
       setShowFeedback(false);
     }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gradient-to-br from-background via-primary/5 to-accent/5 flex items-center justify-center">
+        <div className="text-center">
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500 mx-auto mb-4"></div>
+          <p className="text-lg">Loading your profile...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-primary/5 to-accent/5">

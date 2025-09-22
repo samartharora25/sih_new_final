@@ -10,8 +10,10 @@ import { Separator } from "@/components/ui/separator";
 import { Switch } from "@/components/ui/switch";
 import { motion } from "framer-motion";
 import { Calendar, Camera, CheckCircle, QrCode, Shield, Upload, Users } from "lucide-react";
-import { useRef, useState } from "react";
+import React, { useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
+import { supabase as supabaseClient } from '@/lib/supabaseClient';
+import { useToast } from "@/hooks/use-toast";
 
 const CompleteProfilePage = () => {
   const [profileData, setProfileData] = useState({
@@ -24,6 +26,7 @@ const CompleteProfilePage = () => {
   });
   const [showQR, setShowQR] = useState(false);
   const [photoPreview, setPhotoPreview] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [isCapturing, setIsCapturing] = useState(false);
@@ -31,6 +34,10 @@ const CompleteProfilePage = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const formData = location.state?.formData || {};
+  const { toast } = useToast();
+
+  // Supabase singleton (may be null if not configured)
+  const supabase = supabaseClient;
 
   const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -83,11 +90,102 @@ const CompleteProfilePage = () => {
     }
   };
 
-  const generateBlockchainID = () => {
-    setShowQR(true);
-    setTimeout(() => {
-      navigate("/dashboard");
-    }, 5000);
+  const generateBlockchainID = async () => {
+    try {
+      setLoading(true);
+      
+      if (!supabase) {
+        console.error('Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+        toast({
+          title: "Configuration Required",
+          description: "Supabase is not configured. Please set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY in your environment.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      // Get current user
+      const { data: { user }, error: authError } = await supabase.auth.getUser();
+      
+      if (authError || !user) {
+        toast({
+          title: "Error",
+          description: "Please log in to complete your profile.",
+          variant: "destructive"
+        });
+        navigate('/login');
+        return;
+      }
+
+      // Save user profile to Supabase
+      const { error: profileError } = await supabase
+        .from('users')
+        .upsert({
+          id: user.id,
+          email: formData.email || user.email,
+          full_name: formData.fullName || formData.name,
+          phone: formData.phone,
+          nationality: formData.nationality,
+          emergency_contact: profileData.emergencyContact,
+          emergency_phone: profileData.emergencyPhone,
+          date_of_birth: formData.dateOfBirth,
+          health_conditions: formData.healthConditions || '',
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+
+      if (profileError) {
+        console.error('Error saving profile:', profileError);
+        toast({
+          title: "Error",
+          description: "Failed to save profile data.",
+          variant: "destructive"
+        });
+        return;
+      }
+
+      // Save tourist profile
+      const { error: touristError } = await supabase
+        .from('tourist_profiles')
+        .upsert({
+          user_id: user.id,
+          experience_level: formData.experienceLevel || 'beginner',
+          preferred_language: formData.preferredLanguage || 'en',
+          travel_style: formData.travelStyle || 'solo',
+          safety_preferences: {
+            hasInsurance: profileData.hasInsurance,
+            groupSize: parseInt(profileData.members),
+            tripDuration: profileData.duration
+          },
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString()
+        });
+
+      if (touristError) {
+        console.error('Error saving tourist profile:', touristError);
+        // Don't fail the entire process for this
+      }
+
+      toast({
+        title: "Profile Completed!",
+        description: "Your profile has been saved successfully.",
+      });
+
+      setShowQR(true);
+      setTimeout(() => {
+        navigate("/dashboard");
+      }, 5000);
+
+    } catch (error) {
+      console.error('Error completing profile:', error);
+      toast({
+        title: "Error",
+        description: "Failed to complete profile. Please try again.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -242,10 +340,16 @@ const CompleteProfilePage = () => {
                             accept="image/*"
                             onChange={handlePhotoUpload}
                             className="hidden"
+                            aria-label="Upload photo file"
                           />
                         </div>
                       ) : (
                         <div className="space-y-3 w-full">
+                          <div className="text-center mb-2">
+                            <p className="text-sm text-muted-foreground">
+                              Allow camera access when prompted by your browser
+                            </p>
+                          </div>
                           <CameraCapture
                             onCaptured={(file, dataUrl) => {
                               setProfileData({ ...profileData, photo: file });
@@ -368,10 +472,19 @@ const CompleteProfilePage = () => {
                     <Button
                       type="submit"
                       className="w-full btn-hero py-6 text-lg font-semibold"
-                      disabled={!profileData.photo || !profileData.duration || !profileData.emergencyContact || !profileData.emergencyPhone}
+                      disabled={!profileData.photo || !profileData.duration || !profileData.emergencyContact || !profileData.emergencyPhone || loading}
                     >
-                      <QrCode className="mr-2 h-5 w-5" />
-                      Generate Blockchain ID
+                      {loading ? (
+                        <>
+                          <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white mr-2"></div>
+                          Saving Profile...
+                        </>
+                      ) : (
+                        <>
+                          <QrCode className="mr-2 h-5 w-5" />
+                          Generate Blockchain ID
+                        </>
+                      )}
                     </Button>
                   </motion.div>
                 </form>

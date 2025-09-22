@@ -9,39 +9,46 @@ const HeroSection = () => {
   const navigate = useNavigate();
   
   useEffect(() => {
-    // Load the Lottie animation script
-    const script = document.createElement('script');
-    script.src = 'https://unpkg.com/@lottiefiles/dotlottie-wc@0.6.2/dist/dotlottie-wc.js';
-    script.type = 'module';
-    document.body.appendChild(script);
-    
-    // Create the Lottie element after script loads
-    script.onload = () => {
+    // Load the Lottie animation web component script if not already defined/loaded
+    const src = 'https://unpkg.com/@lottiefiles/dotlottie-wc@0.6.2/dist/dotlottie-wc.js';
+    const isDefined = (window as any)?.customElements?.get?.('dotlottie-wc');
+    const existingScript = document.querySelector(`script[src="${src}"]`) as HTMLScriptElement | null;
+
+    if (!isDefined && !existingScript) {
+      const script = document.createElement('script');
+      script.src = src;
+      script.type = 'module';
+      document.head.appendChild(script);
+      script.onload = () => {
+        const container = document.getElementById('lottie-container');
+        if (container) {
+          container.innerHTML = '';
+          const lottieElement = document.createElement('dotlottie-wc');
+          lottieElement.setAttribute('src', 'https://lottie.host/1d4b4b4b-607f-4ed1-aff3-3561f1ee069d/vVqVcKDZKy.lottie');
+          lottieElement.setAttribute('style', 'width: 300px; height: 300px');
+          lottieElement.setAttribute('speed', '1');
+          lottieElement.setAttribute('autoplay', '');
+          lottieElement.setAttribute('loop', '');
+          container.appendChild(lottieElement);
+        }
+      };
+    } else {
+      // Already available, just render the element
       const container = document.getElementById('lottie-container');
       if (container) {
-        // Clear any existing content
         container.innerHTML = '';
-        
-        // Create the dotlottie-wc element
         const lottieElement = document.createElement('dotlottie-wc');
         lottieElement.setAttribute('src', 'https://lottie.host/1d4b4b4b-607f-4ed1-aff3-3561f1ee069d/vVqVcKDZKy.lottie');
         lottieElement.setAttribute('style', 'width: 300px; height: 300px');
         lottieElement.setAttribute('speed', '1');
         lottieElement.setAttribute('autoplay', '');
         lottieElement.setAttribute('loop', '');
-        
-        // Append to container
         container.appendChild(lottieElement);
       }
-    };
-    
-    // Cleanup function
-    return () => {
-      const scriptElement = document.querySelector('script[src="https://unpkg.com/@lottiefiles/dotlottie-wc@0.6.2/dist/dotlottie-wc.js"]');
-      if (scriptElement) {
-        document.body.removeChild(scriptElement);
-      }
-    };
+    }
+
+    // Do not remove the script on unmount to avoid re-definition errors
+    return () => {};
   }, []);
 
   const stats = [
